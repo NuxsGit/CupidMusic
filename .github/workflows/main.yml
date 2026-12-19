@@ -1,0 +1,1612 @@
+name: Cupid Music - Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Recuperation du depot
+        uses: actions/checkout@v4
+
+      - name: Installation Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installation Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Installation Android 35
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Installation Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Creation du projet Cupid Music
+        shell: bash
+        run: |
+          set -eu
+
+          mkdir -p app/src/main/java/com/cupidmusic/app
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(
+                  RepositoriesMode.FAIL_ON_PROJECT_REPOS
+              )
+
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "CupidMusic"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+
+          android {
+              namespace = "com.cupidmusic.app"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.cupidmusic.app"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation(
+                  platform("androidx.compose:compose-bom:2024.12.01")
+              )
+
+              implementation("androidx.core:core-ktx:1.15.0")
+              implementation("androidx.activity:activity-compose:1.10.0")
+
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.foundation:foundation")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+              implementation("androidx.media3:media3-exoplayer:1.5.1")
+              implementation("androidx.media3:media3-session:1.5.1")
+              implementation("androidx.media3:media3-common:1.5.1")
+
+              implementation(
+                  "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+              )
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission
+                  android:name="android.permission.READ_MEDIA_AUDIO" />
+
+              <uses-permission
+                  android:name="android.permission.READ_EXTERNAL_STORAGE"
+                  android:maxSdkVersion="32" />
+
+              <uses-permission
+                  android:name="android.permission.FOREGROUND_SERVICE" />
+
+              <uses-permission
+                  android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/ic_cupid"
+                  android:roundIcon="@drawable/ic_cupid"
+                  android:label="Cupid Music"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.CupidMusic">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+
+                  </activity>
+
+                  <service
+                      android:name=".PlaybackService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback">
+
+                      <intent-filter>
+                          <action android:name="androidx.media3.session.MediaSessionService" />
+                      </intent-filter>
+
+                  </service>
+
+              </application>
+
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/themes.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+
+              <style
+                  name="Theme.CupidMusic"
+                  parent="android:style/Theme.Material.NoActionBar">
+
+                  <item name="android:windowBackground">#100C1B</item>
+                  <item name="android:statusBarColor">#100C1B</item>
+                  <item name="android:navigationBarColor">#100C1B</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:colorAccent">#FF487E</item>
+
+              </style>
+
+          </resources>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_cupid.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+
+              <path
+                  android:fillColor="#100C1B"
+                  android:pathData="M0,0H108V108H0Z" />
+
+              <path
+                  android:fillColor="#FF487E"
+                  android:pathData="M54,87 C42,77 18,60 18,39 C18,21 40,15 54,32 C68,15 90,21 90,39 C90,60 66,77 54,87Z" />
+
+              <path
+                  android:fillColor="@android:color/transparent"
+                  android:strokeWidth="4.5"
+                  android:strokeColor="#FFF8FC"
+                  android:strokeLineCap="round"
+                  android:strokeLineJoin="round"
+                  android:pathData="M19,83 L39,63 L46,63 L50,45 L56,68 L62,44 L69,44 L91,22 M78,22 L91,22 L91,35" />
+
+              <path
+                  android:fillColor="#A78BFA"
+                  android:pathData="M14,77 L27,77 L27,90 L14,90Z" />
+
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/cupidmusic/app/PlaybackService.kt <<'EOF'
+          package com.cupidmusic.app
+
+          import androidx.media3.common.AudioAttributes
+          import androidx.media3.common.C
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.session.MediaSession
+          import androidx.media3.session.MediaSessionService
+
+          class PlaybackService : MediaSessionService() {
+
+              private var session: MediaSession? = null
+
+              override fun onCreate() {
+                  super.onCreate()
+
+                  val audioAttributes = AudioAttributes.Builder()
+                      .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                      .setUsage(C.USAGE_MEDIA)
+                      .build()
+
+                  val player = ExoPlayer.Builder(this)
+                      .build()
+                      .apply {
+                          setAudioAttributes(audioAttributes, true)
+                          setHandleAudioBecomingNoisy(true)
+                      }
+
+                  session = MediaSession.Builder(this, player)
+                      .build()
+              }
+
+              override fun onGetSession(
+                  controllerInfo: MediaSession.ControllerInfo
+              ): MediaSession? {
+                  return session
+              }
+
+              override fun onDestroy() {
+                  session?.let {
+                      it.player.release()
+                      it.release()
+                  }
+
+                  session = null
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/cupidmusic/app/MusicLibrary.kt <<'EOF'
+          package com.cupidmusic.app
+
+          import android.content.ContentUris
+          import android.content.Context
+          import android.net.Uri
+          import android.provider.MediaStore
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.MediaMetadata
+
+          data class Song(
+              val id: Long,
+              val title: String,
+              val artist: String,
+              val album: String,
+              val duration: Long,
+              val uri: Uri
+          ) {
+              fun toMediaItem(): MediaItem {
+                  return MediaItem.Builder()
+                      .setMediaId(id.toString())
+                      .setUri(uri)
+                      .setMediaMetadata(
+                          MediaMetadata.Builder()
+                              .setTitle(title)
+                              .setArtist(artist)
+                              .setAlbumTitle(album)
+                              .build()
+                      )
+                      .build()
+              }
+          }
+
+          object MusicLibrary {
+
+              fun load(context: Context): List<Song> {
+                  val songs = mutableListOf<Song>()
+
+                  val collection =
+                      MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+
+                  val projection = arrayOf(
+                      MediaStore.Audio.Media._ID,
+                      MediaStore.Audio.Media.TITLE,
+                      MediaStore.Audio.Media.ARTIST,
+                      MediaStore.Audio.Media.ALBUM,
+                      MediaStore.Audio.Media.DURATION
+                  )
+
+                  context.contentResolver.query(
+                      collection,
+                      projection,
+                      "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+                      null,
+                      "${MediaStore.Audio.Media.TITLE} ASC"
+                  )?.use { cursor ->
+
+                      val idColumn = cursor.getColumnIndexOrThrow(
+                          MediaStore.Audio.Media._ID
+                      )
+
+                      val titleColumn = cursor.getColumnIndexOrThrow(
+                          MediaStore.Audio.Media.TITLE
+                      )
+
+                      val artistColumn = cursor.getColumnIndexOrThrow(
+                          MediaStore.Audio.Media.ARTIST
+                      )
+
+                      val albumColumn = cursor.getColumnIndexOrThrow(
+                          MediaStore.Audio.Media.ALBUM
+                      )
+
+                      val durationColumn = cursor.getColumnIndexOrThrow(
+                          MediaStore.Audio.Media.DURATION
+                      )
+
+                      while (cursor.moveToNext()) {
+                          val id = cursor.getLong(idColumn)
+
+                          val song = Song(
+                              id = id,
+                              title = cursor.getString(titleColumn)
+                                  ?: "Titre inconnu",
+                              artist = cursor.getString(artistColumn)
+                                  ?: "Artiste inconnu",
+                              album = cursor.getString(albumColumn)
+                                  ?: "Album inconnu",
+                              duration = cursor.getLong(durationColumn),
+                              uri = ContentUris.withAppendedId(
+                                  collection,
+                                  id
+                              )
+                          )
+
+                          songs.add(song)
+                      }
+                  }
+
+                  return songs
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/cupidmusic/app/CupidThemes.kt <<'EOF'
+          package com.cupidmusic.app
+
+          import androidx.compose.ui.graphics.Color
+
+          data class CupidPalette(
+              val name: String,
+              val background: Color,
+              val surface: Color,
+              val accent: Color,
+              val secondary: Color,
+              val radius: Int
+          )
+
+          val cupidPalettes = listOf(
+              CupidPalette(
+                  "Material Glass",
+                  Color(0xFF100C1B),
+                  Color(0xFF251B38),
+                  Color(0xFFFF487E),
+                  Color(0xFFA78BFA),
+                  28
+              ),
+              CupidPalette(
+                  "Spotify",
+                  Color(0xFF121212),
+                  Color(0xFF181818),
+                  Color(0xFF1DB954),
+                  Color(0xFF9AE8AF),
+                  8
+              ),
+              CupidPalette(
+                  "Apple Music",
+                  Color(0xFF161618),
+                  Color(0xFF29292D),
+                  Color(0xFFFF375F),
+                  Color(0xFFFF9DB2),
+                  20
+              ),
+              CupidPalette(
+                  "SoundCloud",
+                  Color(0xFF151515),
+                  Color(0xFF292929),
+                  Color(0xFFFF5500),
+                  Color(0xFFFFB68C),
+                  6
+              ),
+              CupidPalette(
+                  "YouTube Music",
+                  Color(0xFF050505),
+                  Color(0xFF1B1B1B),
+                  Color(0xFFFF0033),
+                  Color(0xFFFF879F),
+                  12
+              ),
+              CupidPalette(
+                  "AMOLED",
+                  Color.Black,
+                  Color(0xFF090909),
+                  Color.White,
+                  Color(0xFFBBBBBB),
+                  18
+              ),
+              CupidPalette(
+                  "Nothing OS",
+                  Color(0xFF0B0B0B),
+                  Color(0xFF212121),
+                  Color(0xFFFF3030),
+                  Color(0xFFF2F2F2),
+                  30
+              ),
+              CupidPalette(
+                  "Tidal Hi-Fi",
+                  Color(0xFF071117),
+                  Color(0xFF10252D),
+                  Color(0xFF40E8EE),
+                  Color(0xFF88B7D0),
+                  10
+              )
+          )
+          EOF
+
+          cat > app/src/main/java/com/cupidmusic/app/MainActivity.kt <<'EOF'
+          package com.cupidmusic.app
+
+          import android.Manifest
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.os.Bundle
+
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.compose.setContent
+          import androidx.activity.enableEdgeToEdge
+          import androidx.activity.result.contract.ActivityResultContracts
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.LazyRow
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.lazy.itemsIndexed
+          import androidx.compose.foundation.shape.CircleShape
+          import androidx.compose.foundation.shape.RoundedCornerShape
+
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+
+          import androidx.compose.runtime.*
+          import androidx.compose.runtime.saveable.rememberSaveable
+
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.luminance
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+
+          import androidx.core.content.ContextCompat
+
+          import androidx.media3.common.Player
+          import androidx.media3.session.MediaController
+          import androidx.media3.session.SessionToken
+
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.withContext
+
+          import java.util.Locale
+
+          class MainActivity : ComponentActivity() {
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  enableEdgeToEdge()
+
+                  setContent {
+                      CupidMusicApp()
+                  }
+              }
+          }
+
+          @Composable
+          fun CupidMusicApp() {
+              val context = LocalContext.current
+
+              val prefs = remember {
+                  context.getSharedPreferences(
+                      "cupid_settings",
+                      Context.MODE_PRIVATE
+                  )
+              }
+
+              var themeIndex by remember {
+                  mutableIntStateOf(
+                      prefs.getInt("theme", 0)
+                          .coerceIn(cupidPalettes.indices)
+                  )
+              }
+
+              val palette = cupidPalettes[themeIndex]
+
+              val permission = if (Build.VERSION.SDK_INT >= 33) {
+                  Manifest.permission.READ_MEDIA_AUDIO
+              } else {
+                  Manifest.permission.READ_EXTERNAL_STORAGE
+              }
+
+              var authorized by remember {
+                  mutableStateOf(
+                      ContextCompat.checkSelfPermission(
+                          context,
+                          permission
+                      ) == PackageManager.PERMISSION_GRANTED
+                  )
+              }
+
+              val requestPermission =
+                  rememberLauncherForActivityResult(
+                      ActivityResultContracts.RequestPermission()
+                  ) {
+                      authorized = it
+                  }
+
+              var songs by remember {
+                  mutableStateOf<List<Song>>(emptyList())
+              }
+
+              var controller by remember {
+                  mutableStateOf<MediaController?>(null)
+              }
+
+              var failure by remember {
+                  mutableStateOf<String?>(null)
+              }
+
+              var loading by remember {
+                  mutableStateOf(false)
+              }
+
+              var refresh by remember {
+                  mutableIntStateOf(0)
+              }
+
+              var query by rememberSaveable {
+                  mutableStateOf("")
+              }
+
+              var favoritesOnly by rememberSaveable {
+                  mutableStateOf(false)
+              }
+
+              var favorites by remember {
+                  mutableStateOf(
+                      prefs.getStringSet(
+                          "favorites",
+                          emptySet()
+                      )?.toSet() ?: emptySet()
+                  )
+              }
+
+              var currentId by remember {
+                  mutableStateOf<String?>(null)
+              }
+
+              var playing by remember {
+                  mutableStateOf(false)
+              }
+
+              var shuffle by remember {
+                  mutableStateOf(false)
+              }
+
+              var repeatMode by remember {
+                  mutableIntStateOf(Player.REPEAT_MODE_OFF)
+              }
+
+              var showThemes by rememberSaveable {
+                  mutableStateOf(false)
+              }
+
+              DisposableEffect(context) {
+                  val token = SessionToken(
+                      context,
+                      ComponentName(
+                          context,
+                          PlaybackService::class.java
+                      )
+                  )
+
+                  val future = MediaController.Builder(
+                      context,
+                      token
+                  ).buildAsync()
+
+                  var active = true
+
+                  future.addListener(
+                      {
+                          if (active) {
+                              runCatching {
+                                  future.get()
+                              }.onSuccess {
+                                  controller = it
+                              }.onFailure {
+                                  failure =
+                                      "Connexion au lecteur impossible."
+                              }
+                          }
+                      },
+                      ContextCompat.getMainExecutor(context)
+                  )
+
+                  onDispose {
+                      active = false
+                      MediaController.releaseFuture(future)
+                  }
+              }
+
+              DisposableEffect(controller) {
+                  val player = controller
+
+                  fun update() {
+                      currentId = player?.currentMediaItem?.mediaId
+                      playing = player?.isPlaying == true
+                      shuffle = player?.shuffleModeEnabled == true
+                      repeatMode =
+                          player?.repeatMode ?: Player.REPEAT_MODE_OFF
+                  }
+
+                  val listener = object : Player.Listener {
+                      override fun onEvents(
+                          player: Player,
+                          events: Player.Events
+                      ) {
+                          update()
+                      }
+
+                      override fun onPlayerError(
+                          error: androidx.media3.common.PlaybackException
+                      ) {
+                          failure = "Lecture impossible : ${error.errorCodeName}"
+                      }
+                  }
+
+                  player?.addListener(listener)
+                  update()
+
+                  onDispose {
+                      player?.removeListener(listener)
+                  }
+              }
+
+              LaunchedEffect(authorized, refresh) {
+                  if (authorized) {
+                      loading = true
+                      failure = null
+
+                      try {
+                          songs = withContext(Dispatchers.IO) {
+                              MusicLibrary.load(context)
+                          }
+                      } catch (error: SecurityException) {
+                          authorized = false
+                      } catch (error: Exception) {
+                          if (error is kotlinx.coroutines.CancellationException) {
+                              throw error
+                          }
+
+                          failure = "Impossible de lire la bibliothèque."
+                      } finally {
+                          loading = false
+                      }
+                  }
+              }
+
+              val filteredSongs = remember(
+                  songs,
+                  query,
+                  favoritesOnly,
+                  favorites
+              ) {
+                  songs.filter { song ->
+                      val matches =
+                          song.title.contains(query, true) ||
+                          song.artist.contains(query, true) ||
+                          song.album.contains(query, true)
+
+                      val favoriteMatches =
+                          !favoritesOnly ||
+                          song.id.toString() in favorites
+
+                      matches && favoriteMatches
+                  }
+              }
+
+              val currentSong = remember(songs, currentId) {
+                  songs.firstOrNull {
+                      it.id.toString() == currentId
+                  }
+              }
+
+              val onAccent = if (palette.accent.luminance() > 0.45f) {
+                  Color.Black
+              } else {
+                  Color.White
+              }
+
+              MaterialTheme(
+                  colorScheme = darkColorScheme(
+                      primary = palette.accent,
+                      onPrimary = onAccent,
+                      secondary = palette.secondary,
+                      background = palette.background,
+                      surface = palette.surface,
+                      onSurface = Color.White,
+                      onBackground = Color.White
+                  )
+              ) {
+                  Surface(
+                      modifier = Modifier.fillMaxSize(),
+                      color = palette.background
+                  ) {
+                      Column(
+                          modifier = Modifier
+                              .fillMaxSize()
+                              .background(
+                                  Brush.verticalGradient(
+                                      colors = listOf(
+                                          palette.secondary.copy(
+                                              alpha = 0.13f
+                                          ),
+                                          palette.background,
+                                          palette.background
+                                      )
+                                  )
+                              )
+                              .safeDrawingPadding()
+                              .imePadding()
+                              .padding(horizontal = 16.dp)
+                      ) {
+                          Spacer(Modifier.height(12.dp))
+
+                          Row(
+                              verticalAlignment = Alignment.CenterVertically
+                          ) {
+                              Icon(
+                                  Icons.Default.Favorite,
+                                  contentDescription = null,
+                                  tint = palette.accent,
+                                  modifier = Modifier.size(34.dp)
+                              )
+
+                              Spacer(Modifier.width(10.dp))
+
+                              Column(
+                                  modifier = Modifier.weight(1f)
+                              ) {
+                                  Text(
+                                      "Cupid Music",
+                                      fontSize = 27.sp,
+                                      fontWeight = FontWeight.ExtraBold
+                                  )
+
+                                  Text(
+                                      "Toute ta musique. À ta façon.",
+                                      fontSize = 12.sp,
+                                      color = Color.White.copy(alpha = 0.7f)
+                                  )
+                              }
+
+                              IconButton(
+                                  onClick = { refresh++ }
+                              ) {
+                                  Icon(
+                                      Icons.Default.Refresh,
+                                      "Actualiser"
+                                  )
+                              }
+
+                              IconButton(
+                                  onClick = {
+                                      showThemes = !showThemes
+                                  }
+                              ) {
+                                  Icon(
+                                      Icons.Default.Palette,
+                                      "Personnalisation",
+                                      tint = palette.accent
+                                  )
+                              }
+                          }
+
+                          Spacer(Modifier.height(14.dp))
+
+                          if (showThemes) {
+                              Text(
+                                  "Apparence",
+                                  fontSize = 18.sp,
+                                  fontWeight = FontWeight.Bold
+                              )
+
+                              Spacer(Modifier.height(10.dp))
+
+                              LazyRow(
+                                  horizontalArrangement =
+                                      Arrangement.spacedBy(10.dp)
+                              ) {
+                                  itemsIndexed(cupidPalettes) {
+                                      index, theme ->
+
+                                      Column(
+                                          modifier = Modifier
+                                              .clip(
+                                                  RoundedCornerShape(
+                                                      theme.radius.dp
+                                                  )
+                                              )
+                                              .background(theme.surface)
+                                              .clickable {
+                                                  themeIndex = index
+
+                                                  prefs.edit()
+                                                      .putInt("theme", index)
+                                                      .apply()
+                                              }
+                                              .padding(14.dp),
+                                          horizontalAlignment =
+                                              Alignment.CenterHorizontally
+                                      ) {
+                                          Box(
+                                              modifier = Modifier
+                                                  .size(32.dp)
+                                                  .clip(CircleShape)
+                                                  .background(theme.accent),
+                                              contentAlignment =
+                                                  Alignment.Center
+                                          ) {
+                                              if (index == themeIndex) {
+                                                  Icon(
+                                                      Icons.Default.Check,
+                                                      "Thème sélectionné",
+                                                      tint = onAccent
+                                                  )
+                                              }
+                                          }
+
+                                          Spacer(Modifier.height(8.dp))
+
+                                          Text(
+                                              theme.name,
+                                              fontSize = 12.sp,
+                                              color = Color.White
+                                          )
+                                      }
+                                  }
+                              }
+
+                              Spacer(Modifier.height(12.dp))
+                          }
+
+                          if (!authorized) {
+                              Column(
+                                  modifier = Modifier
+                                      .weight(1f)
+                                      .fillMaxWidth(),
+                                  verticalArrangement = Arrangement.Center,
+                                  horizontalAlignment =
+                                      Alignment.CenterHorizontally
+                              ) {
+                                  Icon(
+                                      Icons.Default.LibraryMusic,
+                                      contentDescription = null,
+                                      tint = palette.accent,
+                                      modifier = Modifier.size(86.dp)
+                                  )
+
+                                  Spacer(Modifier.height(18.dp))
+
+                                  Text(
+                                      "Bienvenue dans Cupid Music",
+                                      fontSize = 21.sp,
+                                      fontWeight = FontWeight.Bold
+                                  )
+
+                                  Spacer(Modifier.height(12.dp))
+
+                                  Text(
+                                      "Autorise l'accès aux fichiers audio " +
+                                      "pour écouter tes musiques locales.",
+                                      color = Color.White.copy(alpha = 0.75f)
+                                  )
+
+                                  Spacer(Modifier.height(24.dp))
+
+                                  Button(
+                                      onClick = {
+                                          requestPermission.launch(permission)
+                                      },
+                                      shape = RoundedCornerShape(
+                                          palette.radius.dp
+                                      )
+                                  ) {
+                                      Text("Accéder à mes musiques")
+                                  }
+
+                                  TextButton(
+                                      onClick = {
+                                          val intent = android.content.Intent(
+                                              android.provider.Settings
+                                                  .ACTION_APPLICATION_DETAILS_SETTINGS,
+                                              android.net.Uri.parse(
+                                                  "package:${context.packageName}"
+                                              )
+                                          )
+
+                                          context.startActivity(intent)
+                                      }
+                                  ) {
+                                      Text("Ouvrir les autorisations Android")
+                                  }
+
+                                  TextButton(
+                                      onClick = {
+                                          authorized =
+                                              ContextCompat.checkSelfPermission(
+                                                  context,
+                                                  permission
+                                              ) == PackageManager.PERMISSION_GRANTED
+                                      }
+                                  ) {
+                                      Text("Vérifier l'autorisation")
+                                  }
+                              }
+                          } else {
+                              OutlinedTextField(
+                                  value = query,
+                                  onValueChange = {
+                                      query = it
+                                  },
+                                  modifier = Modifier.fillMaxWidth(),
+                                  singleLine = true,
+                                  shape = RoundedCornerShape(
+                                      palette.radius.dp
+                                  ),
+                                  leadingIcon = {
+                                      Icon(
+                                          Icons.Default.Search,
+                                          "Rechercher"
+                                      )
+                                  },
+                                  trailingIcon = {
+                                      if (query.isNotEmpty()) {
+                                          IconButton(
+                                              onClick = { query = "" }
+                                          ) {
+                                              Icon(
+                                                  Icons.Default.Close,
+                                                  "Effacer la recherche"
+                                              )
+                                          }
+                                      }
+                                  },
+                                  placeholder = {
+                                      Text("Titre, artiste, album…")
+                                  }
+                              )
+
+                              Spacer(Modifier.height(12.dp))
+
+                              Row(
+                                  horizontalArrangement =
+                                      Arrangement.spacedBy(10.dp)
+                              ) {
+                                  FilterChip(
+                                      selected = !favoritesOnly,
+                                      onClick = {
+                                          favoritesOnly = false
+                                      },
+                                      label = {
+                                          Text("Titres · ${songs.size}")
+                                      }
+                                  )
+
+                                  FilterChip(
+                                      selected = favoritesOnly,
+                                      onClick = {
+                                          favoritesOnly = true
+                                      },
+                                      label = {
+                                          Text("Favoris")
+                                      },
+                                      leadingIcon = {
+                                          Icon(
+                                              Icons.Default.Favorite,
+                                              null,
+                                              modifier = Modifier.size(17.dp)
+                                          )
+                                      }
+                                  )
+                              }
+
+                              failure?.let { message ->
+                                  Text(
+                                      message,
+                                      color = Color(0xFFFFA5B7),
+                                      modifier = Modifier.padding(
+                                          vertical = 8.dp
+                                      )
+                                  )
+                              }
+
+                              if (loading) {
+                                  Box(
+                                      modifier = Modifier
+                                          .weight(1f)
+                                          .fillMaxWidth(),
+                                      contentAlignment = Alignment.Center
+                                  ) {
+                                      CircularProgressIndicator()
+                                  }
+                              } else if (filteredSongs.isEmpty()) {
+                                  Box(
+                                      modifier = Modifier
+                                          .weight(1f)
+                                          .fillMaxWidth(),
+                                      contentAlignment = Alignment.Center
+                                  ) {
+                                      Text(
+                                          when {
+                                              songs.isEmpty() ->
+                                                  "Aucune musique détectée."
+
+                                              query.isNotEmpty() ->
+                                                  "Aucun résultat."
+
+                                              else ->
+                                                  "Ajoute des musiques à tes favoris."
+                                          },
+                                          color = Color.White.copy(
+                                              alpha = 0.7f
+                                          )
+                                      )
+                                  }
+                              } else {
+                                  LazyColumn(
+                                      modifier = Modifier
+                                          .weight(1f)
+                                          .fillMaxWidth(),
+                                      contentPadding = PaddingValues(
+                                          vertical = 8.dp
+                                      ),
+                                      verticalArrangement =
+                                          Arrangement.spacedBy(5.dp)
+                                  ) {
+                                      itemsIndexed(
+                                          items = filteredSongs,
+                                          key = { _, song -> song.id }
+                                      ) { index, song ->
+
+                                          val id = song.id.toString()
+                                          val selected = currentId == id
+                                          val liked = id in favorites
+
+                                          Row(
+                                              modifier = Modifier
+                                                  .fillMaxWidth()
+                                                  .clip(
+                                                      RoundedCornerShape(
+                                                          palette.radius.dp
+                                                      )
+                                                  )
+                                                  .background(
+                                                      if (selected) {
+                                                          palette.accent.copy(
+                                                              alpha = 0.16f
+                                                          )
+                                                      } else {
+                                                          Color.Transparent
+                                                      }
+                                                  )
+                                                  .clickable(
+                                                      enabled = controller != null
+                                                  ) {
+                                                      failure = null
+
+                                                      controller?.apply {
+                                                          setMediaItems(
+                                                              filteredSongs.map {
+                                                                  it.toMediaItem()
+                                                              },
+                                                              index,
+                                                              0L
+                                                          )
+
+                                                          prepare()
+                                                          play()
+                                                      }
+                                                  }
+                                                  .padding(9.dp),
+                                              verticalAlignment =
+                                                  Alignment.CenterVertically
+                                          ) {
+                                              Box(
+                                                  modifier = Modifier
+                                                      .size(50.dp)
+                                                      .clip(
+                                                          RoundedCornerShape(
+                                                              (palette.radius / 2).dp
+                                                          )
+                                                      )
+                                                      .background(
+                                                          Brush.linearGradient(
+                                                              listOf(
+                                                                  palette.accent.copy(
+                                                                      alpha = 0.4f
+                                                                  ),
+                                                                  palette.secondary.copy(
+                                                                      alpha = 0.3f
+                                                                  )
+                                                              )
+                                                          )
+                                                      ),
+                                                  contentAlignment =
+                                                      Alignment.Center
+                                              ) {
+                                                  Icon(
+                                                      if (selected && playing) {
+                                                          Icons.Default.Equalizer
+                                                      } else {
+                                                          Icons.Default.MusicNote
+                                                      },
+                                                      contentDescription = null,
+                                                      tint = Color.White
+                                                  )
+                                              }
+
+                                              Spacer(Modifier.width(12.dp))
+
+                                              Column(
+                                                  modifier = Modifier.weight(1f)
+                                              ) {
+                                                  Text(
+                                                      song.title,
+                                                      maxLines = 1,
+                                                      overflow =
+                                                          TextOverflow.Ellipsis,
+                                                      fontWeight =
+                                                          FontWeight.SemiBold,
+                                                      color = if (selected) {
+                                                          palette.accent
+                                                      } else {
+                                                          Color.White
+                                                      }
+                                                  )
+
+                                                  Spacer(Modifier.height(4.dp))
+
+                                                  Text(
+                                                      song.artist,
+                                                      maxLines = 1,
+                                                      overflow =
+                                                          TextOverflow.Ellipsis,
+                                                      fontSize = 13.sp,
+                                                      color = Color.White.copy(
+                                                          alpha = 0.63f
+                                                      )
+                                                  )
+                                              }
+
+                                              Text(
+                                                  formatTime(song.duration),
+                                                  fontSize = 12.sp,
+                                                  color = Color.White.copy(
+                                                      alpha = 0.65f
+                                                  )
+                                              )
+
+                                              IconButton(
+                                                  onClick = {
+                                                      favorites =
+                                                          if (liked) {
+                                                              favorites - id
+                                                          } else {
+                                                              favorites + id
+                                                          }
+
+                                                      prefs.edit()
+                                                          .putStringSet(
+                                                              "favorites",
+                                                              favorites
+                                                          )
+                                                          .apply()
+                                                  }
+                                              ) {
+                                                  Icon(
+                                                      if (liked) {
+                                                          Icons.Default.Favorite
+                                                      } else {
+                                                          Icons.Default.FavoriteBorder
+                                                      },
+                                                      contentDescription =
+                                                          "Favori",
+                                                      tint = if (liked) {
+                                                          palette.accent
+                                                      } else {
+                                                          Color.Gray
+                                                      }
+                                                  )
+                                              }
+                                          }
+                                      }
+                                  }
+                              }
+
+                              val player = controller
+
+                              if (currentSong != null && player != null) {
+                                  CupidPlayer(
+                                      song = currentSong,
+                                      player = player,
+                                      palette = palette,
+                                      playing = playing,
+                                      shuffle = shuffle,
+                                      repeatMode = repeatMode
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun CupidPlayer(
+              song: Song,
+              player: MediaController,
+              palette: CupidPalette,
+              playing: Boolean,
+              shuffle: Boolean,
+              repeatMode: Int
+          ) {
+              var position by remember(song.id) {
+                  mutableLongStateOf(0L)
+              }
+
+              var duration by remember(song.id) {
+                  mutableLongStateOf(
+                      song.duration.coerceAtLeast(1L)
+                  )
+              }
+
+              var dragging by remember(song.id) {
+                  mutableStateOf(false)
+              }
+
+              var sliderValue by remember(song.id) {
+                  mutableFloatStateOf(0f)
+              }
+
+              LaunchedEffect(player, song.id) {
+                  while (true) {
+                      if (!dragging && player.isConnected) {
+                          position = player.currentPosition
+                              .coerceAtLeast(0L)
+
+                          if (player.duration > 0L) {
+                              duration = player.duration
+                          }
+                      }
+
+                      delay(500)
+                  }
+              }
+
+              Surface(
+                  modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 8.dp),
+                  shape = RoundedCornerShape(palette.radius.dp),
+                  color = palette.surface,
+                  tonalElevation = 3.dp
+              ) {
+                  Column(
+                      modifier = Modifier.padding(14.dp)
+                  ) {
+                      Row(
+                          verticalAlignment = Alignment.CenterVertically
+                      ) {
+                          Icon(
+                              Icons.Default.GraphicEq,
+                              contentDescription = null,
+                              tint = palette.accent,
+                              modifier = Modifier.size(34.dp)
+                          )
+
+                          Spacer(Modifier.width(12.dp))
+
+                          Column(
+                              modifier = Modifier.weight(1f)
+                          ) {
+                              Text(
+                                  song.title,
+                                  fontWeight = FontWeight.Bold,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis
+                              )
+
+                              Text(
+                                  song.artist,
+                                  fontSize = 13.sp,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                                  color = Color.White.copy(alpha = 0.7f)
+                              )
+                          }
+                      }
+
+                      Slider(
+                          value = if (dragging) {
+                              sliderValue
+                          } else {
+                              (
+                                  position.toFloat() /
+                                  duration.toFloat()
+                              ).coerceIn(0f, 1f)
+                          },
+                          onValueChange = {
+                              dragging = true
+                              sliderValue = it
+                          },
+                          onValueChangeFinished = {
+                              val target =
+                                  (duration * sliderValue).toLong()
+
+                              player.seekTo(target)
+                              position = target
+                              dragging = false
+                          },
+                          modifier = Modifier.fillMaxWidth()
+                      )
+
+                      Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.SpaceBetween
+                      ) {
+                          Text(
+                              formatTime(
+                                  if (dragging) {
+                                      (duration * sliderValue).toLong()
+                                  } else {
+                                      position
+                                  }
+                              ),
+                              fontSize = 11.sp
+                          )
+
+                          Text(
+                              formatTime(duration),
+                              fontSize = 11.sp
+                          )
+                      }
+
+                      Spacer(Modifier.height(5.dp))
+
+                      Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.SpaceEvenly,
+                          verticalAlignment = Alignment.CenterVertically
+                      ) {
+                          IconButton(
+                              onClick = {
+                                  player.shuffleModeEnabled = !shuffle
+                              }
+                          ) {
+                              Icon(
+                                  Icons.Default.Shuffle,
+                                  "Lecture aléatoire",
+                                  tint = if (shuffle) {
+                                      palette.accent
+                                  } else {
+                                      Color.White
+                                  }
+                              )
+                          }
+
+                          IconButton(
+                              onClick = {
+                                  player.seekToPrevious()
+                              }
+                          ) {
+                              Icon(
+                                  Icons.Default.SkipPrevious,
+                                  "Précédent",
+                                  modifier = Modifier.size(31.dp)
+                              )
+                          }
+
+                          FilledIconButton(
+                              onClick = {
+                                  if (player.isPlaying) {
+                                      player.pause()
+                                  } else {
+                                      if (
+                                          player.playbackState ==
+                                          Player.STATE_ENDED
+                                      ) {
+                                          player.seekTo(0L)
+                                      }
+
+                                      player.play()
+                                  }
+                              },
+                              modifier = Modifier.size(58.dp)
+                          ) {
+                              Icon(
+                                  if (playing) {
+                                      Icons.Default.Pause
+                                  } else {
+                                      Icons.Default.PlayArrow
+                                  },
+                                  contentDescription = if (playing) {
+                                      "Pause"
+                                  } else {
+                                      "Lecture"
+                                  },
+                                  modifier = Modifier.size(36.dp)
+                              )
+                          }
+
+                          IconButton(
+                              onClick = {
+                                  if (player.hasNextMediaItem()) {
+                                      player.seekToNextMediaItem()
+                                  } else if (player.mediaItemCount > 0) {
+                                      player.seekToDefaultPosition(0)
+                                  }
+                              }
+                          ) {
+                              Icon(
+                                  Icons.Default.SkipNext,
+                                  "Suivant",
+                                  modifier = Modifier.size(31.dp)
+                              )
+                          }
+
+                          IconButton(
+                              onClick = {
+                                  player.repeatMode = when (repeatMode) {
+                                      Player.REPEAT_MODE_OFF ->
+                                          Player.REPEAT_MODE_ALL
+
+                                      Player.REPEAT_MODE_ALL ->
+                                          Player.REPEAT_MODE_ONE
+
+                                      else ->
+                                          Player.REPEAT_MODE_OFF
+                                  }
+                              }
+                          ) {
+                              Icon(
+                                  if (
+                                      repeatMode == Player.REPEAT_MODE_ONE
+                                  ) {
+                                      Icons.Default.RepeatOne
+                                  } else {
+                                      Icons.Default.Repeat
+                                  },
+                                  contentDescription = "Répétition",
+                                  tint = if (
+                                      repeatMode != Player.REPEAT_MODE_OFF
+                                  ) {
+                                      palette.accent
+                                  } else {
+                                      Color.White
+                                  }
+                              )
+                          }
+                      }
+                  }
+              }
+          }
+
+          fun formatTime(milliseconds: Long): String {
+              val seconds = milliseconds.coerceAtLeast(0L) / 1000L
+
+              return String.format(
+                  Locale.ROOT,
+                  "%d:%02d",
+                  seconds / 60L,
+                  seconds % 60L
+              )
+          }
+          EOF
+
+      - name: Generation du Gradle Wrapper
+        run: |
+          gradle wrapper --gradle-version 8.10.2
+          chmod +x gradlew
+
+      - name: Archivage du projet source
+        run: |
+          zip -r CupidMusic-source.zip \
+            app/src \
+            app/build.gradle.kts \
+            gradle \
+            gradlew \
+            gradlew.bat \
+            gradle.properties \
+            settings.gradle.kts \
+            build.gradle.kts
+
+      - name: Telecharger les sources du projet
+        uses: actions/upload-artifact@v4
+        with:
+          name: CupidMusic-Source-Code
+          path: CupidMusic-source.zip
+          retention-days: 30
+
+      - name: Compilation APK Android
+        run: |
+          ./gradlew :app:assembleDebug --stacktrace
+
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             CupidMusic-debug.apk
+
+      - name: Verification du fichier APK
+        run: |
+          test -s CupidMusic-debug.apk
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify --verbose CupidMusic-debug.apk
+
+          sha256sum CupidMusic-debug.apk
+
+      - name: Publication de Cupid Music APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CupidMusic-APK
+          path: CupidMusic-debug.apk
+          if-no-files-found: error
+          retention-days: 30
